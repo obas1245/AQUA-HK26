@@ -14,22 +14,23 @@ import { SwapVMRouterDebug } from "../src/routers/SwapVMRouterDebug.sol";
 import { MakerTraitsLib } from "../src/libs/MakerTraits.sol";
 import { TakerTraitsLib } from "../src/libs/TakerTraits.sol";
 import { OpcodesDebug } from "../src/opcodes/OpcodesDebug.sol";
-import { BalancesArgsBuilder } from "../src/instructions/Balances.sol";
-import { LimitSwapArgsBuilder } from "../src/instructions/LimitSwap.sol";
-import { InvalidatorsArgsBuilder } from "../src/instructions/Invalidators.sol";
-import { WhitelistArgsBuilder } from "../src/instructions/Whitelist.sol";
-import { SeriesEpochManagerArgsBuilder } from "../src/instructions/SeriesEpochManager.sol";
-import { DecayArgsBuilder } from "../src/instructions/Decay.sol";
-import { PiecewiseLinearScaleArgsBuilder } from "../src/instructions/PiecewiseLinearScale.sol";
+import { StaticBalances, DynamicBalances } from "../src/instructions/Balances.sol";
+import { LimitSwap, LimitSwapFullAmount } from "../src/instructions/LimitSwap.sol";
+import { InvalidateTokenOut, InvalidateTokenIn, InvalidateBit } from "../src/instructions/Invalidators.sol";
+import { PrivateOrder, WhitelistCoequal, WhitelistSequential } from "../src/instructions/Whitelist.sol";
+import { ValidateSeriesEpoch } from "../src/instructions/SeriesEpochManager.sol";
+import { Decay } from "../src/instructions/Decay.sol";
+import { PiecewiseLinearScaleBalanceIn, PiecewiseLinearScaleBalanceOut, PiecewiseLinearScale } from "../src/instructions/PiecewiseLinearScale.sol";
 import { BaseFeeAdjusterArgsBuilder } from "../src/instructions/BaseFeeAdjuster.sol";
-import { ControlsArgsBuilder } from "../src/instructions/Controls.sol";
-import { MinRateArgsBuilder } from "../src/instructions/MinRate.sol";
+import { Stop, Revert, Jump, JumpIfDirection, JumpIfTokenIn, JumpIfTokenOut, Deadline, OnlyTakerTokenBalanceNonZero, OnlyTakerTokenBalanceGte, OnlyTakerTokenSupplyShareGte, OnlyTxOriginTokenBalanceNonZero, Salt } from "../src/instructions/Controls.sol";
+import { RequireMinRate, AdjustMinRate } from "../src/instructions/MinRate.sol";
 import { DutchAuctionArgsBuilder } from "../src/instructions/DutchAuction.sol";
 import { FeeArgsBuilder } from "../src/instructions/Fee.sol";
 import { FeeArgsBuilderExperimental } from "../src/instructions/FeeExperimental.sol";
 import { TWAPSwapArgsBuilder } from "../src/instructions/TWAPSwap.sol";
 import { PeggedSwapArgsBuilder } from "../src/instructions/PeggedSwap.sol";
-import { XYCConcentrateArgsBuilder } from "../src/instructions/XYCConcentrate.sol";
+import { XYCSwap } from "../src/instructions/XYCSwap.sol";
+import { XYCConcentrateSwap } from "../src/instructions/XYCConcentrate.sol";
 import { ProtocolFeeProviderMock } from "../mocks/ProtocolFeeProviderMock.sol";
 import { BestRouteSelector } from "../test/mocks/BestRouteSelector.sol";
 import { Program, ProgramBuilder, Opcode } from "../test/utils/ProgramBuilder.sol";
@@ -156,7 +157,7 @@ contract GasSnapshotE2E is Script {
     function _vmProgramJustStaticBalances() internal pure returns (bytes memory) {
         Program p;
         return bytes.concat(
-            p.build(Opcode.StaticBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
+            StaticBalances.build(1e18, 1e18),
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0})))
         );
     }
@@ -164,7 +165,7 @@ contract GasSnapshotE2E is Script {
     function _vmProgramJustDynamicBalances() internal pure returns (bytes memory) {
         Program p;
         return bytes.concat(
-            p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
+            DynamicBalances.build(1e18, 1e18),
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0})))
         );
     }
@@ -173,7 +174,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.InvalidateBit, InvalidatorsArgsBuilder.buildInvalidateBit(15))
+            InvalidateBit.build(15)
         );
     }
 
@@ -181,7 +182,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.InvalidateTokenIn)
+            InvalidateTokenIn.build()
         );
     }
 
@@ -189,7 +190,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.ValidateSeriesEpoch, SeriesEpochManagerArgsBuilder.buildEpochValidation(10, 0))
+            ValidateSeriesEpoch.build(10, 0)
         );
     }
 
@@ -197,7 +198,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.PrivateOrder, WhitelistArgsBuilder.buildPrivateOrder(taker))
+            PrivateOrder.build(taker)
         );
     }
 
@@ -212,7 +213,7 @@ contract GasSnapshotE2E is Script {
     function _vmProgramJustJump() internal pure returns (bytes memory) {
         Program p;
         return bytes.concat(
-            p.build(Opcode.Jump, ControlsArgsBuilder.buildJump(uint16(4))),
+            Jump.build(uint16(4)),
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0})))
         );
     }
@@ -220,7 +221,7 @@ contract GasSnapshotE2E is Script {
     function _vmProgramJustJumpIfTokenIn() internal view returns (bytes memory) {
         Program p;
         return bytes.concat(
-            p.build(Opcode.JumpIfTokenIn, ControlsArgsBuilder.buildJumpIfToken(address(tokenA), 24)),
+            JumpIfTokenIn.build(address(tokenA), 24),
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0})))
         );
     }
@@ -229,7 +230,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.Deadline, ControlsArgsBuilder.buildDeadline(type(uint32).max))
+            Deadline.build(type(uint32).max)
         );
     }
 
@@ -237,7 +238,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.OnlyTakerTokenBalanceNonZero, ControlsArgsBuilder.buildTokenBalanceNonZero(address(tokenA)))
+            OnlyTakerTokenBalanceNonZero.build(address(tokenA))
         );
     }
 
@@ -245,7 +246,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.OnlyTakerTokenBalanceGte, ControlsArgsBuilder.buildTakerTokenBalanceGte(address(tokenA), 1))
+            OnlyTakerTokenBalanceGte.build(address(tokenA), 1)
         );
     }
 
@@ -253,7 +254,7 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.OnlyTakerTokenSupplyShareGte, ControlsArgsBuilder.buildTakerTokenSupplyShareGte(address(tokenA), 0))
+            OnlyTakerTokenSupplyShareGte.build(address(tokenA), 0)
         );
     }
 
@@ -261,14 +262,14 @@ contract GasSnapshotE2E is Script {
         Program p;
         return bytes.concat(
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0}))),
-            p.build(Opcode.Salt, ControlsArgsBuilder.buildSalt(uint64(42)))
+            Salt.build(uint64(42))
         );
     }
 
-    function _vmProgramJustRequireMinRate() internal view returns (bytes memory) {
+    function _vmProgramJustRequireMinRate() internal pure returns (bytes memory) {
         Program p;
         return bytes.concat(
-            p.build(Opcode.RequireMinRate, MinRateArgsBuilder.build(address(tokenA), address(tokenB), 1e18, 2.2e18)),
+            RequireMinRate.build(1e18, 2.2e18),
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0})))
         );
     }
@@ -292,40 +293,36 @@ contract GasSnapshotE2E is Script {
     function _vmProgramJustPiecewiseLinearScaleBalanceIn() internal pure returns (bytes memory) {
         Program p;
         return bytes.concat(
-            p.build(Opcode.PiecewiseLinearScaleBalanceIn, PiecewiseLinearScaleArgsBuilder.build(uint40(1700000000), dynamic([uint16(3600)]), dynamic([uint24(type(uint24).max), type(uint24).max / 2 + 1]))),
+            PiecewiseLinearScaleBalanceIn.build(uint40(1700000000), dynamic([uint16(3600)]), dynamic([uint24(type(uint24).max), type(uint24).max / 2 + 1])),
             p.build(Opcode.PatchSwapRegisters, abi.encode(SwapRegisters({balanceIn: AMOUNT, balanceOut: AMOUNT, amountIn: AMOUNT, amountOut: AMOUNT, amountNetPulled: 0})))
         );
     }
 
     function _vmProgramJustLimitSwap() internal view returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.StaticBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.LimitSwap, LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(1e18, 1e18),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
     }
 
     function _vmProgramJustLimitSwapFull() internal view returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.StaticBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.LimitSwapFullAmount, LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(1e18, 1e18),
+            LimitSwapFullAmount.build(address(tokenA), address(tokenB))
         );
     }
 
     function _vmProgramJustXYC() internal pure returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.XYCSwap)
+            DynamicBalances.build(1e18, 1e18),
+            XYCSwap.build()
         );
     }
 
     function _vmProgramJustXYCConcentrate() internal pure returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.XYCConcentrateSwap, XYCConcentrateArgsBuilder.build2D(0.1e18, 5e18))
+            DynamicBalances.build(1e18, 1e18),
+            XYCConcentrateSwap.build(0.1e18, 5e18)
         );
     }
 
@@ -338,50 +335,45 @@ contract GasSnapshotE2E is Script {
     }
 
     function _vmProgramLimitOrderSimple() internal view returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.StaticBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.InvalidateBit, InvalidatorsArgsBuilder.buildInvalidateBit(14)),
-            p.build(Opcode.LimitSwapFullAmount, LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(1e18, 1e18),
+            InvalidateBit.build(14),
+            LimitSwapFullAmount.build(address(tokenA), address(tokenB))
         );
     }
 
     function _vmProgramLimitOrderPrivate() internal view returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.StaticBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.PrivateOrder, WhitelistArgsBuilder.buildPrivateOrder(taker)),
-            p.build(Opcode.InvalidateBit, InvalidatorsArgsBuilder.buildInvalidateBit(13)),
-            p.build(Opcode.LimitSwap, LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(1e18, 1e18),
+            PrivateOrder.build(taker),
+            InvalidateBit.build(13),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
     }
 
     function _vmProgramLimitEpochPartial() internal view returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.StaticBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.ValidateSeriesEpoch, SeriesEpochManagerArgsBuilder.buildEpochValidation(55, 0)),
-            p.build(Opcode.InvalidateTokenIn, InvalidatorsArgsBuilder.buildInvalidateBit(12)),
-            p.build(Opcode.LimitSwap, LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(1e18, 1e18),
+            ValidateSeriesEpoch.build(55, 0),
+            InvalidateTokenIn.build(),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
     }
 
     function _vmProgramXYCSimple() internal pure returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.InvalidateBit, InvalidatorsArgsBuilder.buildInvalidateBit(44)),
-            p.build(Opcode.XYCSwap)
+            DynamicBalances.build(1e18, 1e18),
+            InvalidateBit.build(44),
+            XYCSwap.build()
         );
     }
 
     function _vmProgramXYCDecay() internal pure returns (bytes memory) {
-        Program p;
         return bytes.concat(
-            p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(1e18), 1e18])),
-            p.build(Opcode.InvalidateBit, InvalidatorsArgsBuilder.buildInvalidateBit(33)),
-            p.build(Opcode.Decay, DecayArgsBuilder.build(155)),
-            p.build(Opcode.XYCSwap)
+            DynamicBalances.build(1e18, 1e18),
+            InvalidateBit.build(33),
+            Decay.build(155),
+            XYCSwap.build()
         );
     }
 

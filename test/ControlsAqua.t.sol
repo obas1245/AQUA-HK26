@@ -13,7 +13,7 @@ import { SwapVM, ISwapVM } from "../src/SwapVM.sol";
 
 import { MakerTraitsLib } from "../src/libs/MakerTraits.sol";
 import { TakerTraitsLib } from "../src/libs/TakerTraits.sol";
-import { Controls, ControlsArgsBuilder } from "../src/instructions/Controls.sol";
+import { Stop, Revert, Jump, JumpIfDirection, JumpIfTokenIn, JumpIfTokenOut, Deadline, OnlyTakerTokenBalanceNonZero, OnlyTakerTokenBalanceGte, OnlyTakerTokenSupplyShareGte, OnlyTxOriginTokenBalanceNonZero, Salt } from "../src/instructions/Controls.sol";
 import { XYCSwap } from "../src/instructions/XYCSwap.sol";
 
 import { Program, ProgramBuilder, Opcode } from "./utils/ProgramBuilder.sol";
@@ -46,11 +46,10 @@ contract ControlsAquaTest is AquaSwapVMTest {
 
     function _createStrategyForDeadline(uint40 deadline) internal view returns (ISwapVM.Order memory) {
         // Build program with deadline check and XYC swap
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.Deadline, ControlsArgsBuilder.buildDeadline(deadline)),
-            program.build(Opcode.XYCSwap),
-            program.build(Opcode.Salt, abi.encodePacked(vm.randomUint())) // ensure unique order hash
+            Deadline.build(deadline),
+            XYCSwap.build(),
+            Salt.build(abi.encodePacked(vm.randomUint())) // ensure unique order hash
         );
 
         // Create order using Aqua
@@ -93,8 +92,7 @@ contract ControlsAquaTest is AquaSwapVMTest {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                Controls.DeadlineReached.selector,
-                address(taker),
+                Deadline.DeadlineReached.selector,
                 deadline
             )
         );
@@ -132,8 +130,7 @@ contract ControlsAquaTest is AquaSwapVMTest {
         // Should revert immediately because deadline has already passed
         vm.expectRevert(
             abi.encodeWithSelector(
-                Controls.DeadlineReached.selector,
-                address(taker),
+                Deadline.DeadlineReached.selector,
                 deadline
             )
         );
@@ -142,11 +139,10 @@ contract ControlsAquaTest is AquaSwapVMTest {
 
     function _createStrategyForCheckNft() internal view returns (ISwapVM.Order memory) {
         // Build program with NFT gate check and XYC swap
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.OnlyTakerTokenBalanceNonZero, ControlsArgsBuilder.buildTokenBalanceNonZero(address(nftGate))),
-            program.build(Opcode.XYCSwap),
-            program.build(Opcode.Salt, abi.encodePacked(vm.randomUint())) // ensure unique order hash
+            OnlyTakerTokenBalanceNonZero.build(address(nftGate)),
+            XYCSwap.build(),
+            Salt.build(abi.encodePacked(vm.randomUint())) // ensure unique order hash
         );
 
         // Create order using Aqua
@@ -218,7 +214,7 @@ contract ControlsAquaTest is AquaSwapVMTest {
         // Execute swap - should fail because taker doesn't have the NFT
         vm.expectRevert(
             abi.encodeWithSelector(
-                Controls.TakerTokenBalanceIsZero.selector,
+                OnlyTakerTokenBalanceNonZero.TakerTokenBalanceIsZero.selector,
                 address(taker),
                 address(nftGate)
             )
@@ -236,11 +232,10 @@ contract ControlsAquaTest is AquaSwapVMTest {
 
     function _createStrategyForCheckNftTxOrigin() internal view returns (ISwapVM.Order memory) {
         // Build program with tx.origin NFT gate check and XYC swap
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.OnlyTxOriginTokenBalanceNonZero, ControlsArgsBuilder.buildTokenBalanceNonZero(address(nftGate))),
-            program.build(Opcode.XYCSwap),
-            program.build(Opcode.Salt, abi.encodePacked(vm.randomUint())) // ensure unique order hash
+            OnlyTxOriginTokenBalanceNonZero.build(address(nftGate)),
+            XYCSwap.build(),
+            Salt.build(abi.encodePacked(vm.randomUint())) // ensure unique order hash
         );
 
         // Create order using Aqua
@@ -315,7 +310,7 @@ contract ControlsAquaTest is AquaSwapVMTest {
         vm.prank(address(this), trader);
         vm.expectRevert(
             abi.encodeWithSelector(
-                Controls.TxOriginTokenBalanceIsZero.selector,
+                OnlyTxOriginTokenBalanceNonZero.TxOriginTokenBalanceIsZero.selector,
                 trader,
                 address(nftGate)
             )

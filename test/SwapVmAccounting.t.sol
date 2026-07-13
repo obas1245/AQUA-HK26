@@ -16,13 +16,13 @@ import { OpcodesDebug } from "../src/opcodes/OpcodesDebug.sol";
 import { TakerTraitsLib } from "../src/libs/TakerTraits.sol";
 import { MakerTraitsLib } from "../src/libs/MakerTraits.sol";
 
-import { XYCConcentrate, XYCConcentrateArgsBuilder } from "../src/instructions/XYCConcentrate.sol";
+import { XYCConcentrateSwap } from "../src/instructions/XYCConcentrate.sol";
 import { XYCSwap } from "../src/instructions/XYCSwap.sol";
+import { Salt } from "../src/instructions/Controls.sol";
 import { Fee, FeeArgsBuilder, BPS } from "../src/instructions/Fee.sol";
-import { Controls } from "../src/instructions/Controls.sol";
-import { Decay, DecayArgsBuilder } from "../src/instructions/Decay.sol";
+import { Decay } from "../src/instructions/Decay.sol";
 import { PeggedSwap, PeggedSwapArgsBuilder } from "../src/instructions/PeggedSwap.sol";
-import { Balances, BalancesArgsBuilder } from "../src/instructions/Balances.sol";
+import { StaticBalances, DynamicBalances, DynamicBalancesExternal } from "../src/instructions/Balances.sol";
 
 import { Program, ProgramBuilder, Opcode } from "./utils/ProgramBuilder.sol";
 
@@ -45,7 +45,7 @@ contract SwapVmAccounting is Test, OpcodesDebug {
     SwapVMRouterDebug public swapVM;
     TokenMock public tokenA;
     TokenMock public tokenB;
-    Balances public balancesContract;
+    DynamicBalancesExternal public balancesContract;
 
     // Addresses
     address public maker;
@@ -61,7 +61,7 @@ contract SwapVmAccounting is Test, OpcodesDebug {
         if (tokenA > tokenB) (tokenA, tokenB) = (tokenB, tokenA);
 
         swapVM = new SwapVMRouterDebug(address(0), address(0), address(this), "SwapVM", "1.0.0");
-        balancesContract = Balances(address(swapVM));
+        balancesContract = DynamicBalancesExternal(address(swapVM));
 
         makerPrivateKey = 0x1234;
         maker = vm.addr(makerPrivateKey);
@@ -106,7 +106,7 @@ contract SwapVmAccounting is Test, OpcodesDebug {
     // ===== CORE HELPERS =====
 
     function defaultConcentrateArgs() internal pure returns (bytes memory) {
-        return XYCConcentrateArgsBuilder.build2D(
+        return XYCConcentrateSwap.build(
             Math.sqrt(0.5e36),
             Math.sqrt(2.0e36)
         );
@@ -182,8 +182,8 @@ contract SwapVmAccounting is Test, OpcodesDebug {
     }
 
     function getBalances(bytes32 orderHash) internal view returns (uint256 balA, uint256 balB) {
-        balA = balancesContract.balances(orderHash, address(tokenA));
-        balB = balancesContract.balances(orderHash, address(tokenB));
+        balA = balancesContract.balance(orderHash, address(tokenA));
+        balB = balancesContract.balance(orderHash, address(tokenB));
     }
 
     function getProtocolFee() internal view returns (uint256) {
@@ -210,10 +210,6 @@ contract SwapVmAccounting is Test, OpcodesDebug {
     // ===== PROGRAM BUILDERS =====
     // Order: protocolFee -> dynamicBalances -> [decay?] -> [concentrate?] -> flatFee -> swap / peggedSwap -> salt
 
-    function _dynamicBalancesArgs() internal pure returns (bytes memory) {
-        return BalancesArgsBuilder.build([uint256(INITIAL_BALANCE_A), INITIAL_BALANCE_B]);
-    }
-
     function buildProgram(
         uint32 protocolFeeBps,
         uint32 flatFeeInBps,
@@ -226,8 +222,7 @@ contract SwapVmAccounting is Test, OpcodesDebug {
             : bytes("");
 
         bytes memory concentrateCode = includeConcentrate
-            ? p.build(Opcode.XYCConcentrateSwap,
-                     defaultConcentrateArgs())
+            ? defaultConcentrateArgs()
             : bytes("");
 
         bytes memory flatFeeCode = flatFeeInBps > 0
@@ -236,14 +231,14 @@ contract SwapVmAccounting is Test, OpcodesDebug {
 
         bytes memory swapCode = includeConcentrate
             ? concentrateCode
-            : p.build(Opcode.XYCSwap);
+            : XYCSwap.build();
 
         return bytes.concat(
             protocolFeeCode,
-            p.build(Opcode.DynamicBalances, _dynamicBalancesArgs()),
+            DynamicBalances.build(INITIAL_BALANCE_A, INITIAL_BALANCE_B),
             flatFeeCode,
             swapCode,
-            p.build(Opcode.Salt, abi.encodePacked(vm.randomUint()))
+            Salt.build(abi.encodePacked(vm.randomUint()))
         ); 
     }
 
@@ -262,12 +257,11 @@ contract SwapVmAccounting is Test, OpcodesDebug {
             : bytes("");
 
         return bytes.concat(
-            p.build(Opcode.DynamicBalances, _dynamicBalancesArgs()),
+            DynamicBalances.build(INITIAL_BALANCE_A, INITIAL_BALANCE_B),
             protocolFeeCode, // WRONG: protocolFee after balances
             flatFeeCode,
-            p.build(Opcode.XYCConcentrateSwap,
-                   defaultConcentrateArgs()),
-            p.build(Opcode.Salt, abi.encodePacked(vm.randomUint()))
+            defaultConcentrateArgs(),
+            Salt.build(abi.encodePacked(vm.randomUint()))
         );
     }
 
@@ -288,12 +282,11 @@ contract SwapVmAccounting is Test, OpcodesDebug {
 
         return bytes.concat(
             protocolFeeCode,
-            p.build(Opcode.DynamicBalances, _dynamicBalancesArgs()),
-            p.build(Opcode.Decay, DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(INITIAL_BALANCE_A, INITIAL_BALANCE_B),
+            Decay.build(decayPeriod),
             flatFeeCode,
-            p.build(Opcode.XYCConcentrateSwap,
-                   defaultConcentrateArgs()),
-            p.build(Opcode.Salt, abi.encodePacked(vm.randomUint()))
+            defaultConcentrateArgs(),
+            Salt.build(abi.encodePacked(vm.randomUint()))
         );
     }
 
@@ -314,11 +307,11 @@ contract SwapVmAccounting is Test, OpcodesDebug {
 
         return bytes.concat(
             protocolFeeCode,
-            p.build(Opcode.DynamicBalances, _dynamicBalancesArgs()),
-            p.build(Opcode.Decay, DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(INITIAL_BALANCE_A, INITIAL_BALANCE_B),
+            Decay.build(decayPeriod),
             flatFeeCode,
-            p.build(Opcode.XYCSwap),
-            p.build(Opcode.Salt, abi.encodePacked(vm.randomUint()))
+            XYCSwap.build(),
+            Salt.build(abi.encodePacked(vm.randomUint()))
         );
     }
 
@@ -340,11 +333,11 @@ contract SwapVmAccounting is Test, OpcodesDebug {
 
         return bytes.concat(
             protocolFeeCode,
-            p.build(Opcode.DynamicBalances, _dynamicBalancesArgs()),
-            p.build(Opcode.Decay, DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(INITIAL_BALANCE_A, INITIAL_BALANCE_B),
+            Decay.build(decayPeriod),
             flatFeeCode,
             p.build(Opcode.PeggedSwap, PeggedSwapArgsBuilder.build(peggedArgs)),
-            p.build(Opcode.Salt, abi.encodePacked(vm.randomUint()))
+            Salt.build(abi.encodePacked(vm.randomUint()))
         );
     }
 

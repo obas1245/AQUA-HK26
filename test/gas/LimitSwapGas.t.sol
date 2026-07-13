@@ -16,16 +16,16 @@ import { MakerTraitsLib } from "../../src/libs/MakerTraits.sol";
 import { TakerTraitsLib } from "../../src/libs/TakerTraits.sol";
 import { OpcodesDebug } from "../../src/opcodes/OpcodesDebug.sol";
 import { Program, ProgramBuilder, Opcode } from "../utils/ProgramBuilder.sol";
-import { BalancesArgsBuilder } from "../../src/instructions/Balances.sol";
-import { LimitSwapArgsBuilder } from "../../src/instructions/LimitSwap.sol";
+import { StaticBalances, DynamicBalances } from "../../src/instructions/Balances.sol";
+import { LimitSwap } from "../../src/instructions/LimitSwap.sol";
 import { DutchAuctionArgsBuilder } from "../../src/instructions/DutchAuction.sol";
 import { TWAPSwap, TWAPSwapArgsBuilder } from "../../src/instructions/TWAPSwap.sol";
 import { BaseFeeAdjusterArgsBuilder } from "../../src/instructions/BaseFeeAdjuster.sol";
-import { MinRateArgsBuilder } from "../../src/instructions/MinRate.sol";
+import { RequireMinRate, AdjustMinRate } from "../../src/instructions/MinRate.sol";
 import { FeeArgsBuilder } from "../../src/instructions/Fee.sol";
 import { FeeArgsBuilderExperimental } from "../../src/instructions/FeeExperimental.sol";
-import { ControlsArgsBuilder } from "../../src/instructions/Controls.sol";
-import { InvalidatorsArgsBuilder } from "../../src/instructions/Invalidators.sol";
+import { Salt, Deadline } from "../../src/instructions/Controls.sol";
+import { InvalidateTokenOut, InvalidateTokenIn, InvalidateBit } from "../../src/instructions/Invalidators.sol";
 
 /**
  * @title LimitSwapGas
@@ -393,12 +393,9 @@ contract LimitSwapGas is Test, OpcodesDebug {
     // ==================== Helper Functions ====================
 
     function _createLimitSwapOrder(bool isExactIn) private view returns (ISwapVM.Order memory, bytes memory) {
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(BALANCE_A, BALANCE_B),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -414,15 +411,13 @@ contract LimitSwapGas is Test, OpcodesDebug {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
             isAuctionIn ?
                 program.build(Opcode.DutchAuctionBalanceIn,
                     DutchAuctionArgsBuilder.build(startTime, duration, decayFactor)) :
                 program.build(Opcode.DutchAuctionBalanceOut,
                     DutchAuctionArgsBuilder.build(startTime, duration, decayFactor)),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -439,8 +434,7 @@ contract LimitSwapGas is Test, OpcodesDebug {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
             program.build(Opcode.TWAPSwap,
                 TWAPSwapArgsBuilder.build(TWAPSwapArgsBuilder.TwapArgs({
                     balanceIn: balanceIn,
@@ -450,8 +444,7 @@ contract LimitSwapGas is Test, OpcodesDebug {
                     priceBumpAfterIlliquidity: 1.2e18,
                     minTradeAmountOut: 0.1e18
                 }))),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -464,14 +457,10 @@ contract LimitSwapGas is Test, OpcodesDebug {
         uint64 rateA = 1e8; // 1 tokenA
         uint64 rateB = 1.5e8; // 1.5 tokenB per tokenA
 
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
-            program.build(Opcode.AdjustMinRate,
-                MinRateArgsBuilder.build(address(tokenA), address(tokenB), rateA, rateB)),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            StaticBalances.build(BALANCE_A, BALANCE_B),
+            AdjustMinRate.build(rateA, rateB),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -495,11 +484,9 @@ contract LimitSwapGas is Test, OpcodesDebug {
         }
 
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
             feeInstruction,
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -575,12 +562,9 @@ contract LimitSwapGas is Test, OpcodesDebug {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.Deadline,
-                ControlsArgsBuilder.buildDeadline(deadline)),
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            Deadline.build(deadline),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -594,12 +578,9 @@ contract LimitSwapGas is Test, OpcodesDebug {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.Salt,
-                ControlsArgsBuilder.buildSalt(salt)),
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            Salt.build(salt),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -611,14 +592,10 @@ contract LimitSwapGas is Test, OpcodesDebug {
     function _createInvalidateBitLimitSwapOrder(bool isExactIn) private view returns (ISwapVM.Order memory, bytes memory) {
         uint32 bitIndex = 42;
 
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.InvalidateBit,
-                InvalidatorsArgsBuilder.buildInvalidateBit(bitIndex)),
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB)))
+            InvalidateBit.build(bitIndex),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
+            LimitSwap.build(address(tokenA), address(tokenB))
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -628,13 +605,10 @@ contract LimitSwapGas is Test, OpcodesDebug {
     }
 
     function _createLimitSwapInvalidateTokenInOrder(bool isExactIn) private view returns (ISwapVM.Order memory, bytes memory) {
-        Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB))),
-            program.build(Opcode.InvalidateTokenIn)
+            StaticBalances.build(BALANCE_A, BALANCE_B),
+            LimitSwap.build(address(tokenA), address(tokenB)),
+            InvalidateTokenIn.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -650,17 +624,13 @@ contract LimitSwapGas is Test, OpcodesDebug {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.Deadline,
-                ControlsArgsBuilder.buildDeadline(deadline)),
-            program.build(Opcode.Salt,
-                ControlsArgsBuilder.buildSalt(salt)),
-            program.build(Opcode.StaticBalances,
-                BalancesArgsBuilder.build([uint256(BALANCE_A), BALANCE_B])),
+            Deadline.build(deadline),
+            Salt.build(salt),
+            StaticBalances.build(BALANCE_A, BALANCE_B),
             program.build(Opcode.FlatFeeAmountIn,
                 FeeArgsBuilder.buildFlatFee(feeBps)),
-            program.build(Opcode.LimitSwap,
-                LimitSwapArgsBuilder.build(address(tokenA), address(tokenB))),
-            program.build(Opcode.InvalidateTokenIn)
+            LimitSwap.build(address(tokenA), address(tokenB)),
+            InvalidateTokenIn.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);

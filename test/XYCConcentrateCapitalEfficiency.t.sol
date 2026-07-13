@@ -15,8 +15,8 @@ import { MakerTraitsLib } from "../src/libs/MakerTraits.sol";
 import { TakerTraitsLib } from "../src/libs/TakerTraits.sol";
 import { OpcodesDebug } from "../src/opcodes/OpcodesDebug.sol";
 import { XYCSwap } from "../src/instructions/XYCSwap.sol";
-import { XYCConcentrate, XYCConcentrateArgsBuilder } from "../src/instructions/XYCConcentrate.sol";
-import { Balances, BalancesArgsBuilder } from "../src/instructions/Balances.sol";
+import { XYCConcentrateSwap } from "../src/instructions/XYCConcentrate.sol";
+import { StaticBalances, DynamicBalances } from "../src/instructions/Balances.sol";
 import { Program, ProgramBuilder, Opcode } from "./utils/ProgramBuilder.sol";
 
 /// @title XYCConcentrate Capital Efficiency vs XYCSwap
@@ -125,8 +125,8 @@ contract XYCConcentrateCapitalEfficiencyTest is Test, OpcodesDebug {
             preTransferOutTarget: address(0), preTransferOutData: "",
             postTransferOutTarget: address(0), postTransferOutData: "",
             program: bytes.concat(
-                p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(bLt), bGt])),
-                p.build(Opcode.XYCSwap)
+                DynamicBalances.build(bLt, bGt),
+                XYCSwap.build()
             )
         }));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(makerPK, swapVM.hash(order));
@@ -158,10 +158,8 @@ contract XYCConcentrateCapitalEfficiencyTest is Test, OpcodesDebug {
             preTransferOutTarget: address(0), preTransferOutData: "",
             postTransferOutTarget: address(0), postTransferOutData: "",
             program: bytes.concat(
-                p.build(Opcode.DynamicBalances, BalancesArgsBuilder.build([uint256(bLt), bGt])),
-                p.build(Opcode.XYCConcentrateSwap,
-                    XYCConcentrateArgsBuilder.build2D(sqrtPmin, sqrtPmax)
-                )
+                DynamicBalances.build(bLt, bGt),
+                XYCConcentrateSwap.build(sqrtPmin, sqrtPmax)
             )
         }));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(makerPK, swapVM.hash(order));

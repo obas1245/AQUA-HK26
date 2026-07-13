@@ -16,10 +16,11 @@ import { MakerTraitsLib } from "../../src/libs/MakerTraits.sol";
 import { TakerTraitsLib } from "../../src/libs/TakerTraits.sol";
 import { OpcodesDebug } from "../../src/opcodes/OpcodesDebug.sol";
 import { Program, ProgramBuilder, Opcode } from "../utils/ProgramBuilder.sol";
-import { BalancesArgsBuilder } from "../../src/instructions/Balances.sol";
-import { DecayArgsBuilder } from "../../src/instructions/Decay.sol";
+import { StaticBalances, DynamicBalances } from "../../src/instructions/Balances.sol";
+import { Decay } from "../../src/instructions/Decay.sol";
 import { FeeArgsBuilder } from "../../src/instructions/Fee.sol";
 import { FeeArgsBuilderExperimental } from "../../src/instructions/FeeExperimental.sol";
+import { XYCSwap } from "../../src/instructions/XYCSwap.sol";
 import { dynamic } from "../utils/Dynamic.sol";
 
 import { CoreInvariants } from "./CoreInvariants.t.sol";
@@ -106,13 +107,11 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
             program.build(Opcode.FlatFeeAmountIn,
                 FeeArgsBuilder.buildFlatFee(feeBps)),
-            program.build(Opcode.XYCSwap)
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -149,13 +148,11 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
             program.build(Opcode.FlatFeeAmountOut,
                 FeeArgsBuilder.buildFlatFee(feeBps)),
-            program.build(Opcode.XYCSwap)
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -193,13 +190,11 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
             program.build(Opcode.ProgressiveFeeIn,
                 FeeArgsBuilderExperimental.buildProgressiveFee(feeBps)),
-            program.build(Opcode.XYCSwap)
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -230,13 +225,11 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
             program.build(Opcode.ProgressiveFeeOut,
                 FeeArgsBuilderExperimental.buildProgressiveFee(feeBps)),
-            program.build(Opcode.XYCSwap)
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -283,11 +276,9 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
         bytes memory bytecode = bytes.concat(
             program.build(Opcode.ProtocolFeeAmountIn,
                 FeeArgsBuilder.buildProtocolFee(feeBps, feeRecipient)),
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
-            program.build(Opcode.XYCSwap)
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -332,11 +323,9 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
         bytes memory bytecode = bytes.concat(
             program.build(Opcode.ProtocolFeeAmountOut,
                 FeeArgsBuilder.buildProtocolFee(feeBps, feeRecipient)),
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
-            program.build(Opcode.XYCSwap)
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);
@@ -376,15 +365,13 @@ contract DecayXYCFeesInvariants is Test, OpcodesDebug, CoreInvariants {
 
         Program program;
         bytes memory bytecode = bytes.concat(
-            program.build(Opcode.DynamicBalances,
-                BalancesArgsBuilder.build([balanceA, balanceB])),
-            program.build(Opcode.Decay,
-                DecayArgsBuilder.build(decayPeriod)),
+            DynamicBalances.build(balanceA, balanceB),
+            Decay.build(decayPeriod),
             program.build(Opcode.FlatFeeAmountIn,
                 FeeArgsBuilder.buildFlatFee(flatFeeBps)),
             program.build(Opcode.ProgressiveFeeOut,
                 FeeArgsBuilderExperimental.buildProgressiveFee(progressiveFeeBps)),
-            program.build(Opcode.XYCSwap)
+            XYCSwap.build()
         );
 
         ISwapVM.Order memory order = _createOrder(bytecode);

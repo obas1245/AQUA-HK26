@@ -4,8 +4,14 @@ pragma solidity 0.8.30;
 /// @custom:license-url https://github.com/1inch/swap-vm/blob/main/LICENSES/SwapVM-1.1.txt
 /// @custom:copyright © 2026 Degensoft Ltd
 
+library OpcodeOps {
+    function asU8(Opcode opcode) internal pure returns (uint8) {
+        return uint8(opcode);
+    }
+}
+
 /// @notice Opcode space layout, banked by instruction family
-/// @dev New instruction MUST take the next free `_Ix` slot of its family bank
+/// @dev For new instructions take the next free `_Ix` slots of their family bank
 /// @dev The reserved bank (0xf0-0xff) is never allocated
 enum Opcode {
     // 0x00-0x0f | Core control flow: halt, revert, jumps, extensions
